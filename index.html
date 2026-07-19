@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Attention Mechanism, Built Brick by Brick</title>
+<style>
+  :root{
+    --bg:#0d1117;
+    --bg-secondary:#161b22;
+    --border:#30363d;
+    --text:#c9d1d9;
+    --text-muted:#8b949e;
+    --accent:#58a6ff;   /* Query  */
+    --green:#3fb950;    /* Value  */
+    --purple:#a371f7;   /* Key    */
+    --orange:#d29922;   /* Derived: scores / weights / context */
+    --radius:6px;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto;}}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);
+       line-height:1.65;font-size:16px;-webkit-font-smoothing:antialiased;}
+  a{color:var(--accent);text-decoration:none;}
+  a:hover{text-decoration:underline;}
+  p{margin:0 0 14px;}
+
+  /* ---------- Layout ---------- */
+  .layout{display:flex;align-items:flex-start;max-width:1240px;margin:0 auto;}
+  .sidebar{position:sticky;top:0;height:100vh;width:272px;min-width:272px;overflow-y:auto;
+           border-right:1px solid var(--border);background:var(--bg-secondary);padding:18px 0 40px;}
+  .brand{padding:0 20px 14px;border-bottom:1px solid var(--border);margin-bottom:8px;}
+  .brand b{font-size:15px;font-weight:600;color:var(--text);}
+  .brand small{display:block;color:var(--text-muted);font-size:11.5px;margin-top:4px;line-height:1.45;}
+  .nav-head{padding:14px 20px 4px;font-size:10.5px;text-transform:uppercase;letter-spacing:.9px;
+            color:var(--text-muted);font-weight:700;}
+  .nav a{display:flex;align-items:center;gap:8px;padding:6px 20px 6px 17px;color:var(--text-muted);
+         font-size:13.5px;border-left:3px solid transparent;}
+  .nav a:hover{color:var(--text);background:rgba(177,186,196,.06);text-decoration:none;}
+  .nav a.active{color:var(--accent);border-left-color:var(--accent);background:rgba(88,166,255,.08);font-weight:500;}
+  .nav .n{color:var(--text-muted);font-family:var(--mono);font-size:12px;min-width:14px;}
+  .nav a.active .n{color:var(--accent);}
+  .tg{font-family:var(--mono);font-size:9px;font-weight:700;border:1px solid;border-radius:4px;
+      padding:0 4px;line-height:15px;margin-left:auto;}
+  .tg.b{color:var(--accent);border-color:var(--accent);}
+  .tg.t{color:var(--orange);border-color:var(--orange);}
+  .tg.c{color:var(--purple);border-color:var(--purple);}
+
+  .main{flex:1;min-width:0;max-width:920px;padding:0 44px 140px;}
+
+  /* ---------- Hero ---------- */
+  .hero{padding:56px 0 8px;}
+  .hero h1{font-size:36px;line-height:1.15;margin:0 0 12px;font-weight:700;letter-spacing:-.5px;}
+  .hero h1 .lego{background:linear-gradient(90deg,var(--accent),var(--purple),var(--green),var(--orange));
+                 -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:var(--orange);}
+  .hero .sub{font-size:18px;color:var(--text-muted);max-width:64ch;}
+
+  /* ---------- Sections & modules ---------- */
+  section{scroll-margin-top:24px;}
+  .module{padding-top:52px;margin-top:12px;border-top:1px solid var(--border);}
+  #intro{border-top:none;padding-top:26px;}
+  h2{font-size:25px;margin:0 0 6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;line-height:1.25;}
+  h2 .num{font-family:var(--mono);color:var(--text-muted);font-size:18px;font-weight:600;}
+  h3{font-size:15px;margin:22px 0 6px;color:var(--text);font-weight:600;
+     text-transform:uppercase;letter-spacing:.5px;}
+  h3 .mini{font-size:11px;color:var(--text-muted);font-weight:500;text-transform:none;letter-spacing:0;}
+  .lead{color:var(--text-muted);margin:2px 0 0;font-size:15px;}
+
+  .badge{font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.6px;
+         padding:3px 9px;border-radius:20px;border:1px solid;text-transform:uppercase;white-space:nowrap;}
+  .badge.brick{color:var(--accent);border-color:var(--accent);background:rgba(88,166,255,.1);}
+  .badge.transform{color:var(--orange);border-color:var(--orange);background:rgba(210,153,34,.1);}
+  .badge.combination{color:var(--purple);border-color:var(--purple);background:rgba(163,113,247,.1);}
+
+  /* concept colors */
+  .q{color:var(--accent);} .k{color:var(--purple);} .v{color:var(--green);} .o{color:var(--orange);}
+  b.q,b.k,b.v,b.o{font-weight:600;}
+
+  .pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;font-weight:600;
+        font-family:var(--mono);border:1px solid;white-space:nowrap;}
+  .pill.q{color:var(--accent);border-color:rgba(88,166,255,.5);background:rgba(88,166,255,.08);}
+  .pill.k{color:var(--purple);border-color:rgba(163,113,247,.5);background:rgba(163,113,247,.08);}
+  .pill.v{color:var(--green);border-color:rgba(63,185,80,.5);background:rgba(63,185,80,.08);}
+  .pill.o{color:var(--orange);border-color:rgba(210,153,34,.5);background:rgba(210,153,34,.08);}
+
+  /* ---------- Callouts ---------- */
+  .callout{border:1px solid var(--border);border-left-width:3px;border-radius:var(--radius);
+           padding:12px 16px;margin:14px 0;background:var(--bg-secondary);}
+  .callout .lab{font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;font-weight:700;
+                margin-bottom:3px;color:var(--text-muted);display:flex;align-items:center;gap:6px;}
+  .callout p:last-child{margin-bottom:0;}
+  .callout.simple{border-left-color:var(--accent);}
+  .callout.analogy{border-left-color:var(--green);}
+  .callout.why{border-left-color:var(--purple);}
+  .callout.break{border-left-color:var(--orange);}
+  .callout.simple .lab{color:var(--accent);}
+  .callout.analogy .lab{color:var(--green);}
+  .callout.why .lab{color:var(--purple);}
+  .callout.break .lab{color:var(--orange);}
+
+  /* Bricks-so-far recap */
+  .recap{display:flex;gap:9px;align-items:center;flex-wrap:wrap;background:var(--bg-secondary);
+         border:1px dashed var(--border);border-radius:var(--radius);padding:9px 14px;margin:12px 0 18px;font-size:13px;}
+  .recap .rl{font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--text-muted);font-weight:700;margin-right:2px;}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:20px;
+        font-size:12px;font-weight:600;border:1px solid;font-family:var(--mono);}
+  .chip.q{color:var(--accent);border-color:rgba(88,166,255,.5);background:rgba(88,166,255,.08);}
+  .chip.k{color:var(--purple);border-color:rgba(163,113,247,.5);background:rgba(163,113,247,.08);}
+  .chip.v{color:var(--green);border-color:rgba(63,185,80,.5);background:rgba(63,185,80,.08);}
+  .chip.o{color:var(--orange);border-color:rgba(210,153,34,.5);background:rgba(210,153,34,.08);}
+  .plus{color:var(--text-muted);font-weight:700;}
+
+  /* Input / Output */
+  .io{display:flex;gap:12px;flex-wrap:wrap;align-items:stretch;margin:16px 0;}
+  .io .box{flex:1;min-width:210px;border:1px solid var(--border);border-radius:var(--radius);
+           padding:11px 15px;background:var(--bg-secondary);}
+  .io .box.in{border-top:2px solid var(--text-muted);}
+  .io .box.out{border-top:2px solid var(--orange);}
+  .io .box .h{font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--text-muted);font-weight:700;margin-bottom:5px;}
+  .io .arw{align-self:center;color:var(--orange);font-size:22px;font-weight:700;}
+  .io .box .desc{font-size:12.5px;color:var(--text-muted);margin-top:4px;}
+
+  /* ---------- Tables ---------- */
+  .tw{overflow-x:auto;margin:16px 0;border:1px solid var(--border);border-radius:var(--radius);}
+  table{border-collapse:collapse;width:100%;min-width:620px;font-size:13px;}
+  th,td{border-bottom:1px solid var(--border);border-right:1px solid var(--border);
+        padding:8px 12px;text-align:left;vertical-align:top;}
+  th:last-child,td:last-child{border-right:none;}
+  tbody tr:last-child td{border-bottom:none;}
+  thead th{background:var(--bg-secondary);font-weight:600;color:var(--text);
+           font-size:12px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;}
+  tbody tr:nth-child(even){background:rgba(110,118,129,.045);}
+  td .mono,.mono{font-family:var(--mono);font-size:12.5px;}
+  td.name{font-weight:600;}
+  .iox{font-family:var(--mono);font-size:12.5px;color:var(--orange);white-space:nowrap;}
+
+  /* Dimension token + tooltip trigger */
+  .dim{color:var(--orange);font-weight:600;cursor:help;border-bottom:1px dotted var(--orange);
+       outline:none;font-family:var(--mono);}
+  .dim:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px;}
+  .shape{font-family:var(--mono);white-space:nowrap;}
+  .tt{position:absolute;display:none;background:#1c2333;color:var(--text);border:1px solid #444c56;
+      padding:8px 11px;border-radius:6px;max-width:280px;font-size:12px;line-height:1.45;font-weight:400;
+      z-index:9999;box-shadow:0 8px 24px rgba(1,4,9,.85);pointer-events:none;font-family:var(--sans);}
+
+  /* ---------- Show math toggle ---------- */
+  .math-toggle{display:inline-flex;align-items:center;gap:7px;background:var(--bg-secondary);
+    border:1px solid var(--border);color:var(--accent);font-family:var(--sans);font-size:12.5px;
+    font-weight:600;padding:5px 13px;border-radius:6px;cursor:pointer;margin:14px 0 2px;}
+  .math-toggle:hover{border-color:var(--accent);background:rgba(88,166,255,.08);}
+  .math-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+  .math-toggle .sig{font-family:var(--mono);}
+  .math-content{display:none;border:1px solid var(--border);border-radius:6px;padding:6px 16px 14px;
+    margin:8px 0 4px;background:#0a0e13;}
+  .math-content.show{display:block;}
+  .calc{font-family:var(--mono);font-size:12.5px;background:#0d1117;border:1px solid var(--border);
+    border-radius:6px;padding:10px 13px;margin:10px 0;overflow-x:auto;line-height:1.9;white-space:nowrap;}
+  .calc .op{color:var(--orange);}
+  .hlq{color:var(--accent);} .hlk{color:var(--purple);} .hlv{color:var(--green);} .hlo{color:var(--orange);}
+
+  /* ---------- Matrix grids ---------- */
+  .mcap{font-size:12px;color:var(--text-muted);margin:4px 0 2px;}
+  .mgrid{display:grid;gap:3px;font-family:var(--mono);font-size:11.5px;margin:10px 0 6px;
+         overflow-x:auto;padding-bottom:3px;}
+  .mgrid .cell{padding:6px 4px;border-radius:4px;min-width:42px;min-height:28px;
+               display:flex;align-items:center;justify-content:center;}
+  .mgrid .lbl{color:var(--text-muted);font-weight:600;background:transparent;}
+  .mgrid .hkey{color:var(--purple);}
+  .mgrid .hq{color:var(--accent);justify-content:flex-end;padding-right:9px;}
+  .mgrid .selrow{color:var(--orange);}
+  .mgrid .inrow{outline:1.5px solid rgba(88,166,255,.65);outline-offset:-2px;}
+
+  /* Two heads side by side */
+  .heads{display:flex;gap:20px;flex-wrap:wrap;margin:12px 0;}
+  .heads .hcol{flex:1;min-width:280px;}
+  .htitle{font-size:12.5px;font-weight:700;margin-bottom:2px;font-family:var(--mono);}
+
+  /* bars */
+  .bars{margin:12px 0;font-family:var(--mono);font-size:12px;}
+  .bars .r{display:grid;grid-template-columns:44px 1fr 46px;align-items:center;gap:9px;margin:5px 0;}
+  .bars .kk{color:var(--purple);text-align:right;}
+  .bars .track{background:#0d1117;border:1px solid var(--border);border-radius:4px;overflow:hidden;height:18px;}
+  .bars .fill{height:100%;background:var(--orange);}
+  .bars .val{color:var(--orange);}
+
+  /* vec rows */
+  .vecrow{display:grid;grid-template-columns:46px 1fr;gap:8px;align-items:center;margin:3px 0;font-family:var(--mono);font-size:12.5px;}
+  .vecrow .tok{text-align:right;font-weight:600;}
+
+  /* transformer block flow */
+  .flow{display:flex;flex-direction:column;align-items:stretch;gap:0;max-width:440px;margin:20px auto;}
+  .flow-box{border:1px solid var(--border);border-radius:8px;padding:11px 14px;background:var(--bg-secondary);text-align:center;}
+  .flow-box .t{font-weight:600;font-size:14px;}
+  .flow-box .s{font-family:var(--mono);font-size:11px;color:var(--text-muted);margin-top:2px;}
+  .flow-box.attn{border-color:var(--purple);border-width:1.5px;}
+  .flow-box.ffn{border-color:var(--green);border-width:1.5px;}
+  .flow-box.iob{border-color:var(--accent);border-width:1.5px;}
+  .flow-box.addn{border-style:dashed;border-color:var(--orange);background:transparent;padding:8px 14px;}
+  .flow-box.addn .t{font-size:13px;color:var(--orange);}
+  .flow-arw{align-self:center;color:var(--orange);font-size:17px;line-height:1;padding:3px 0;}
+  .flow-box .subpills{display:flex;gap:6px;justify-content:center;margin-top:7px;flex-wrap:wrap;}
+
+  /* ---------- Playground ---------- */
+  .pg{border:1px solid var(--border);border-radius:8px;padding:20px 20px 22px;background:var(--bg-secondary);margin:18px 0;}
+  .pg label{display:block;font-size:12.5px;font-weight:600;margin-bottom:5px;color:var(--text);}
+  .pg-input{width:100%;background:#0d1117;border:1px solid var(--border);color:var(--text);
+    font-family:var(--mono);font-size:14px;padding:10px 13px;border-radius:6px;}
+  .pg-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(88,166,255,.25);}
+  .pg-hint{font-size:12px;color:var(--text-muted);margin:8px 0 14px;}
+  .pg-note{font-size:12px;color:var(--orange);min-height:16px;margin-top:6px;}
+  .heatmap{display:grid;gap:3px;font-family:var(--mono);font-size:11px;overflow-x:auto;padding-bottom:4px;}
+  .heatmap .hcell{padding:7px 4px;border-radius:4px;min-height:30px;display:flex;align-items:center;justify-content:center;}
+  .heatmap .lbl{color:var(--text-muted);font-weight:600;}
+  .heatmap .hkey{color:var(--purple);}
+  .heatmap .hsum{color:var(--text-muted);font-weight:600;}
+  .heatmap .corner{color:var(--text-muted);}
+  .heatmap .hq{color:var(--accent);font-weight:600;cursor:pointer;justify-content:flex-end;
+    padding:7px 8px 7px 4px;border:1px solid transparent;background:transparent;font-family:var(--mono);font-size:11px;border-radius:4px;}
+  .heatmap .hq:hover{color:var(--text);background:rgba(88,166,255,.08);}
+  .heatmap .hq:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+  .heatmap .hq.sel{color:var(--orange);}
+  .heatmap .dim-row{opacity:.32;}
+  .heatmap .sel-cell{outline:2px solid var(--accent);outline-offset:-2px;}
+  .pg-readout{margin-top:14px;font-size:13px;background:#0d1117;border:1px solid var(--border);
+    border-left:3px solid var(--accent);border-radius:6px;padding:11px 14px;}
+
+  /* cheat sheet */
+  .cheat{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:18px 0;}
+  .cheat .c{border:1px solid var(--border);border-radius:var(--radius);padding:11px 14px;background:var(--bg-secondary);}
+  .cheat .c .k2{font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700;}
+  .cheat .c .v2{font-family:var(--mono);font-size:19px;font-weight:600;margin-top:2px;}
+
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px;}
+  .legend .li{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);
+    border-radius:20px;padding:4px 12px 4px 8px;font-size:12.5px;background:var(--bg-secondary);}
+  .legend .sw{width:11px;height:11px;border-radius:3px;display:inline-block;}
+
+  .foot{color:var(--text-muted);font-size:12.5px;border-top:1px solid var(--border);margin-top:60px;padding-top:20px;}
+  .kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--border);border-bottom-width:2px;
+    border-radius:4px;padding:1px 5px;background:var(--bg-secondary);color:var(--text);}
+  ul.clean{margin:10px 0;padding-left:20px;}
+  ul.clean li{margin:6px 0;}
+
+  @media (max-width:820px){
+    .layout{flex-direction:column;}
+    .sidebar{position:static;height:auto;width:100%;min-width:0;
+             border-right:none;border-bottom:1px solid var(--border);}
+    .nav{display:grid;grid-template-columns:1fr 1fr;}
+    .nav-head{grid-column:1/-1;}
+    .main{padding:0 18px 90px;}
+    .hero h1{font-size:28px;}
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <!-- ================= SIDEBAR ================= -->
+  <aside class="sidebar">
+    <div class="brand">
+      <b>Attention, Brick&nbsp;by&nbsp;Brick</b>
+      <small>Master each brick alone, then watch them click together into a Transformer.</small>
+    </div>
+    <nav class="nav">
+      <div class="nav-head">Overview</div>
+      <a href="#intro"><span class="n">&middot;</span> The big picture</a>
+      <div class="nav-head">The bricks</div>
+      <a href="#m1"><span class="n">1</span> Query <span class="tg b">BRICK</span></a>
+      <a href="#m2"><span class="n">2</span> Key <span class="tg b">BRICK</span></a>
+      <a href="#m3"><span class="n">3</span> Value <span class="tg b">BRICK</span></a>
+      <div class="nav-head">Clicking together</div>
+      <a href="#m4"><span class="n">4</span> Attention scores <span class="tg c">COMBO</span></a>
+      <a href="#m5"><span class="n">5</span> Softmax + scaling <span class="tg t">TRANS</span></a>
+      <a href="#m6"><span class="n">6</span> Context vector <span class="tg c">COMBO</span></a>
+      <a href="#m7"><span class="n">7</span> Multi-head <span class="tg c">COMBO</span></a>
+      <a href="#m8"><span class="n">8</span> Transformer block <span class="tg c">COMBO</span></a>
+      <div class="nav-head">Try it</div>
+      <a href="#playground"><span class="n">&#9656;</span> Playground</a>
+      <a href="#recap"><span class="n">&#10022;</span> The full build</a>
+    </nav>
+  </aside>
+
+  <!-- ================= MAIN ================= -->
+  <main class="main">
+
+    <!-- ---------- HERO / INTRO ---------- -->
+    <section id="intro">
+      <div class="hero">
+        <h1>The Attention Mechanism,<br><span class="lego">built brick by brick</span></h1>
+        <p class="sub">We&rsquo;ll build attention like a Lego set. First you master each small brick on its
+        own. Then you watch the bricks lock together into bigger pieces &mdash; and every time we click two
+        together, we say <em>why</em> and <em>what would break</em> if we didn&rsquo;t.</p>
+      </div>
+
+      <h3>First, four words we&rsquo;ll keep using</h3>
+      <p>A <b>token</b> is one small piece of text &mdash; for us, one word. An <b>embedding</b> is a token
+      turned into a short list of numbers that captures its meaning. That list is a <b>vector</b>, and the
+      number of slots in it is its number of <b>dimensions</b>. Stack many vectors into a rectangle of numbers
+      and you get a <b>matrix</b>, whose <b>shape</b> is written <span class="mono">rows&times;columns</span>.</p>
+
+      <h3>One example threads through the whole page</h3>
+      <p>Every module below uses the <em>same</em> sentence and the <em>same</em> numbers, so you can watch a
+      single example flow through the pipeline instead of seeing disconnected snippets.</p>
+
+      <div class="cheat">
+        <div class="c"><div class="k2">Sentence</div><div class="v2" style="font-size:14px">&ldquo;The cat sat on the mat&rdquo;</div></div>
+        <div class="c"><div class="k2">Tokens (n)</div><div class="v2">6</div></div>
+        <div class="c"><div class="k2">d_model</div><div class="v2">8</div></div>
+        <div class="c"><div class="k2">num_heads</div><div class="v2">2</div></div>
+        <div class="c"><div class="k2">d_k = d_v</div><div class="v2">4</div></div>
+      </div>
+      <p style="font-size:13.5px;color:var(--text-muted)">The 6 tokens are
+        <span class="mono">["The","cat","sat","on","the","mat"]</span>. Each starts as an
+        <span class="mono">8</span>-number embedding (that&rsquo;s <b>d_model = 8</b>). We split the work across
+        <b>2 heads</b>, so each head works in <b>4</b> dimensions (<span class="mono">8 &divide; 2 = 4</span>).
+        <b>Modules 1&ndash;6 follow a single head</b> so the numbers stay small and readable; <b>module 7</b>
+        adds the second head, and <b>module 8</b> drops the whole thing into a Transformer.</p>
+
+      <h3>Color code <span class="mini">&mdash; the same four colors everywhere</span></h3>
+      <div class="legend">
+        <span class="li"><span class="sw" style="background:var(--accent)"></span> <b class="q">Query</b> &mdash; what a token looks for</span>
+        <span class="li"><span class="sw" style="background:var(--purple)"></span> <b class="k">Key</b> &mdash; what a token advertises</span>
+        <span class="li"><span class="sw" style="background:var(--green)"></span> <b class="v">Value</b> &mdash; what a token offers</span>
+        <span class="li"><span class="sw" style="background:var(--orange)"></span> <b class="o">Derived</b> &mdash; scores, weights &amp; context</span>
+      </div>
+      <p style="font-size:13px;color:var(--text-muted);margin-top:10px">Tip: dotted
+        <span class="dim" data-dim="6">numbers</span> in the tables are dimensions &mdash; hover or press
+        <span class="kbd">Tab</span> to see what each one means, <span class="kbd">Esc</span> to dismiss. Each
+        module hides its arithmetic behind a <b>Show math</b> button.</p>
+    </section>
+    <!-- ============================================================ MODULE 1: QUERY -->
+    <section id="m1" class="module">
+      <h2><span class="num">01</span> <span class="q">Query</span> <span class="badge brick">Brick</span></h2>
+      <p class="lead">What is this token <em>looking for</em> in the rest of the sentence?</p>
+
+      <div class="callout simple">
+        <div class="lab">In plain language</div>
+        <p>Every token gets to ask a question about what other information it needs. The <b class="q">query</b>
+        is that question, written as a vector of numbers. The word <span class="mono">"sat"</span> might be
+        asking &ldquo;who did the sitting, and where?&rdquo;</p>
+      </div>
+      <div class="callout analogy">
+        <div class="lab">Analogy &mdash; the search box</div>
+        <p>A query is exactly like the text you type into a search box. You type what you&rsquo;re after; the
+        engine compares it against labels to find matches. Here, each token types its own little search.</p>
+      </div>
+
+      <h3>Running example <span class="mini">&mdash; &ldquo;The cat sat on the mat&rdquo;</span></h3>
+      <p>We take the input embeddings <b>X</b> (shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></span>, one 8-number row per token) and multiply by a
+      learned weight matrix <b class="q">W<sub>Q</sub></b> (shape <span class="shape"><span class="dim" data-dim="8">8</span>&times;<span class="dim" data-dim="4">4</span></span>). That projects
+      every token down into a <span class="mono">4</span>-number <b class="q">query</b>. Stacked together they
+      form <b class="q">Q</b> with shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span>. These are the exact query numbers we reuse
+      from here on:</p>
+
+      <div class="vecrow"><span class="tok q">The</span><span class="mono">[ 1.0,&nbsp; 0.0,&nbsp; 1.0,&nbsp; 0.0 ]</span></div>
+      <div class="vecrow"><span class="tok q">cat</span><span class="mono">[ 1.0,&nbsp; 1.0,&nbsp; 0.0,&nbsp; 1.0 ]&nbsp;&nbsp; <span class="pill q">we track this one</span></span></div>
+      <div class="vecrow"><span class="tok q">sat</span><span class="mono">[ 0.0,&nbsp; 1.0,&nbsp; 1.0,&nbsp; 1.0 ]</span></div>
+      <div class="vecrow"><span class="tok q">on</span><span class="mono">[ 1.0,&nbsp; 0.0,&nbsp; 0.0,&nbsp; 1.0 ]</span></div>
+      <div class="vecrow"><span class="tok q">the</span><span class="mono">[ 1.0,&nbsp; 0.0,&nbsp; 1.0,&nbsp; 0.0 ]</span></div>
+      <div class="vecrow"><span class="tok q">mat</span><span class="mono">[ 0.0,&nbsp; 1.0,&nbsp; 1.0,&nbsp; 0.0 ]</span></div>
+      <p style="font-size:13px;color:var(--text-muted)">Notice <span class="mono q">"The"</span> and
+      <span class="mono q">"the"</span> get identical queries &mdash; same word in, same numbers out. That
+      consistency echoes through every later step.</p>
+
+      <div class="io">
+        <div class="box in"><div class="h">Input</div><b>X</b> &mdash; token embeddings
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></span></div></div>
+        <div class="arw">&rarr;</div>
+        <div class="box out"><div class="h">Output</div><b class="q">Q</b> &mdash; one query per token
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span></div></div>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>Name</th><th>Shape</th><th>What each dimension means</th><th>Typical real values</th><th>Input &rarr; Output</th></tr></thead>
+        <tbody>
+          <tr><td class="name">X (embeddings)</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></td>
+            <td>rows = tokens; columns = the 8 embedding features</td>
+            <td>d_model of <span class="mono">512&ndash;12288</span> in real models</td>
+            <td class="iox">6&times;8 &rarr; 6&times;8</td></tr>
+          <tr><td class="name q">W<sub>Q</sub> (learned)</td>
+            <td class="shape"><span class="dim" data-dim="8">8</span>&times;<span class="dim" data-dim="4">4</span></td>
+            <td>rows = d_model in; columns = d_k out</td>
+            <td>learned weights, small values near <span class="mono">0</span></td>
+            <td class="iox">6&times;8 &rarr; 6&times;4</td></tr>
+          <tr><td class="name q">Q (queries)</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></td>
+            <td>rows = tokens; columns = the 4 query features</td>
+            <td>one d_k-length question per token</td>
+            <td class="iox">6&times;8 &rarr; 6&times;4</td></tr>
+        </tbody>
+      </table></div>
+
+      <button class="math-toggle" data-target="math1" aria-expanded="false"><span class="sig">&sum;</span> <span class="mt-label">Show math</span></button>
+      <div class="math-content" id="math1">
+        <p style="font-size:13px">Projecting is one matrix multiply. Each output query is a fresh mix of the
+        token&rsquo;s 8 embedding features:</p>
+        <div class="calc"><span class="hlq">Q</span> <span class="op">=</span> X <span class="op">&middot;</span> <span class="hlq">W<sub>Q</sub></span>
+          &nbsp;&nbsp;&rarr;&nbsp;&nbsp; shapes <span class="hlo">(6&times;8)</span> <span class="op">&middot;</span> <span class="hlo">(8&times;4)</span> <span class="op">&rarr;</span> <span class="hlo">6&times;4</span></div>
+        <p style="font-size:13px">The shared <span class="hlo">8</span> in the middle cancels (it is summed
+        over), leaving <span class="hlo">6</span> tokens each with <span class="hlo">4</span> query numbers.
+        Every token is projected independently, so all 6 queries are computed in one shot.</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ MODULE 2: KEY -->
+    <section id="m2" class="module">
+      <h2><span class="num">02</span> <span class="k">Key</span> <span class="badge brick">Brick</span></h2>
+      <p class="lead">What does this token <em>advertise</em> about itself, so others can judge if it&rsquo;s relevant?</p>
+
+      <div class="callout simple">
+        <div class="lab">In plain language</div>
+        <p>If the query is a question, the <b class="k">key</b> is a label a token holds up saying &ldquo;here is
+        what I&rsquo;m about.&rdquo; Later we match every query against every key to see who should pay attention
+        to whom. Same math as the query, but its own separate learned projection.</p>
+      </div>
+      <div class="callout analogy">
+        <div class="lab">Analogy &mdash; the label on the spine</div>
+        <p>Keys are the keywords printed on a book&rsquo;s spine. Your <b class="q">query</b> is your search; a
+        book&rsquo;s <b class="k">key</b> is how it describes itself. A good match between search and label means
+        &ldquo;this one is relevant.&rdquo;</p>
+      </div>
+
+      <h3>Running example</h3>
+      <p>Same recipe as the query: <b class="k">K</b> = X &middot; <b class="k">W<sub>K</sub></b>, giving shape
+      <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span>. These are the key numbers we reuse everywhere:</p>
+      <div class="vecrow"><span class="tok k">The</span><span class="mono">[ 1.0,&nbsp; 0.0,&nbsp; 1.0,&nbsp; 0.0 ]</span></div>
+      <div class="vecrow"><span class="tok k">cat</span><span class="mono">[ 0.0,&nbsp; 1.0,&nbsp; 1.0,&nbsp; 1.0 ]</span></div>
+      <div class="vecrow"><span class="tok k">sat</span><span class="mono">[ 1.0,&nbsp; 1.0,&nbsp; 0.0,&nbsp; 0.0 ]</span></div>
+      <div class="vecrow"><span class="tok k">on</span><span class="mono">[ 0.0,&nbsp; 0.0,&nbsp; 1.0,&nbsp; 1.0 ]</span></div>
+      <div class="vecrow"><span class="tok k">the</span><span class="mono">[ 1.0,&nbsp; 0.0,&nbsp; 1.0,&nbsp; 0.0 ]</span></div>
+      <div class="vecrow"><span class="tok k">mat</span><span class="mono">[ 1.0,&nbsp; 1.0,&nbsp; 1.0,&nbsp; 1.0 ]&nbsp;&nbsp; <span class="pill k">a loud key</span></span></div>
+      <p style="font-size:13px;color:var(--text-muted)"><span class="mono k">"mat"</span> advertises all four
+      features at once (<span class="mono">1,1,1,1</span>). Keep an eye on it: in module&nbsp;4 it scores high
+      against almost everyone.</p>
+
+      <div class="io">
+        <div class="box in"><div class="h">Input</div><b>X</b> &mdash; token embeddings
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></span></div></div>
+        <div class="arw">&rarr;</div>
+        <div class="box out"><div class="h">Output</div><b class="k">K</b> &mdash; one key per token
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span></div></div>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>Name</th><th>Shape</th><th>What each dimension means</th><th>Typical real values</th><th>Input &rarr; Output</th></tr></thead>
+        <tbody>
+          <tr><td class="name">X (embeddings)</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></td>
+            <td>rows = tokens; columns = the 8 embedding features</td>
+            <td>same X used by every projection</td>
+            <td class="iox">6&times;8 &rarr; 6&times;8</td></tr>
+          <tr><td class="name k">W<sub>K</sub> (learned)</td>
+            <td class="shape"><span class="dim" data-dim="8">8</span>&times;<span class="dim" data-dim="4">4</span></td>
+            <td>rows = d_model in; columns = d_k out</td>
+            <td>its own learned weights, separate from W<sub>Q</sub></td>
+            <td class="iox">6&times;8 &rarr; 6&times;4</td></tr>
+          <tr><td class="name k">K (keys)</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></td>
+            <td>rows = tokens; columns = the 4 key features (must match d_k of Q)</td>
+            <td>one advertised label per token</td>
+            <td class="iox">6&times;8 &rarr; 6&times;4</td></tr>
+        </tbody>
+      </table></div>
+
+      <button class="math-toggle" data-target="math2" aria-expanded="false"><span class="sig">&sum;</span> <span class="mt-label">Show math</span></button>
+      <div class="math-content" id="math2">
+        <div class="calc"><span class="hlk">K</span> <span class="op">=</span> X <span class="op">&middot;</span> <span class="hlk">W<sub>K</sub></span>
+          &nbsp;&nbsp;&rarr;&nbsp;&nbsp; <span class="hlo">(6&times;8)</span> <span class="op">&middot;</span> <span class="hlo">(8&times;4)</span> <span class="op">&rarr;</span> <span class="hlo">6&times;4</span></div>
+        <p style="font-size:13px">Why must Q and K share the same width (<span class="hlo">4</span>)? Because the
+        next module compares them with a dot product, and a dot product only works between two vectors of the
+        same length. Q and K are shaped to fit each other.</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ MODULE 3: VALUE -->
+    <section id="m3" class="module">
+      <h2><span class="num">03</span> <span class="v">Value</span> <span class="badge brick">Brick</span></h2>
+      <p class="lead">Once a token is judged relevant, what information does it actually <em>hand over</em>?</p>
+
+      <div class="callout simple">
+        <div class="lab">In plain language</div>
+        <p>Query and key decide <em>how much</em> to listen. The <b class="v">value</b> is <em>what you hear</em> &mdash;
+        the actual content a token contributes. Splitting &ldquo;how relevant&rdquo; (query&middot;key) from
+        &ldquo;what content&rdquo; (value) is what makes attention so flexible.</p>
+      </div>
+      <div class="callout analogy">
+        <div class="lab">Analogy &mdash; opening the book</div>
+        <p>You searched (query), you found a book by its spine label (key) &mdash; now you actually read its pages.
+        Those pages are the <b class="v">value</b>. A perfect title match is useless if the pages are blank, which
+        is why the value is a separate brick.</p>
+      </div>
+
+      <h3>Running example</h3>
+      <p><b class="v">V</b> = X &middot; <b class="v">W<sub>V</sub></b>, shape
+      <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span>. We give values gentler decimals so the final blend in module&nbsp;6
+      reads cleanly:</p>
+      <div class="vecrow"><span class="tok v">The</span><span class="mono">[ 0.5,&nbsp; 0.1,&nbsp; 0.2,&nbsp; 0.3 ]</span></div>
+      <div class="vecrow"><span class="tok v">cat</span><span class="mono">[ 0.9,&nbsp; 0.8,&nbsp; 0.1,&nbsp; 0.2 ]</span></div>
+      <div class="vecrow"><span class="tok v">sat</span><span class="mono">[ 0.2,&nbsp; 0.7,&nbsp; 0.9,&nbsp; 0.4 ]</span></div>
+      <div class="vecrow"><span class="tok v">on</span><span class="mono">[ 0.3,&nbsp; 0.3,&nbsp; 0.4,&nbsp; 0.5 ]</span></div>
+      <div class="vecrow"><span class="tok v">the</span><span class="mono">[ 0.5,&nbsp; 0.1,&nbsp; 0.2,&nbsp; 0.3 ]</span></div>
+      <div class="vecrow"><span class="tok v">mat</span><span class="mono">[ 0.7,&nbsp; 0.6,&nbsp; 0.8,&nbsp; 0.9 ]</span></div>
+
+      <div class="io">
+        <div class="box in"><div class="h">Input</div><b>X</b> &mdash; token embeddings
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></span></div></div>
+        <div class="arw">&rarr;</div>
+        <div class="box out"><div class="h">Output</div><b class="v">V</b> &mdash; one value per token
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span></div></div>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>Name</th><th>Shape</th><th>What each dimension means</th><th>Typical real values</th><th>Input &rarr; Output</th></tr></thead>
+        <tbody>
+          <tr><td class="name">X (embeddings)</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></td>
+            <td>rows = tokens; columns = the 8 embedding features</td>
+            <td>the same shared input</td>
+            <td class="iox">6&times;8 &rarr; 6&times;8</td></tr>
+          <tr><td class="name v">W<sub>V</sub> (learned)</td>
+            <td class="shape"><span class="dim" data-dim="8">8</span>&times;<span class="dim" data-dim="4">4</span></td>
+            <td>rows = d_model in; columns = d_v out</td>
+            <td>its own learned weights</td>
+            <td class="iox">6&times;8 &rarr; 6&times;4</td></tr>
+          <tr><td class="name v">V (values)</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></td>
+            <td>rows = tokens; columns = the 4 content features (d_v)</td>
+            <td>the payload each token contributes</td>
+            <td class="iox">6&times;8 &rarr; 6&times;4</td></tr>
+        </tbody>
+      </table></div>
+
+      <button class="math-toggle" data-target="math3" aria-expanded="false"><span class="sig">&sum;</span> <span class="mt-label">Show math</span></button>
+      <div class="math-content" id="math3">
+        <div class="calc"><span class="hlv">V</span> <span class="op">=</span> X <span class="op">&middot;</span> <span class="hlv">W<sub>V</sub></span>
+          &nbsp;&nbsp;&rarr;&nbsp;&nbsp; <span class="hlo">(6&times;8)</span> <span class="op">&middot;</span> <span class="hlo">(8&times;4)</span> <span class="op">&rarr;</span> <span class="hlo">6&times;4</span></div>
+        <p style="font-size:13px">A useful freedom: d_v (the value width) need not equal d_k. Here both are 4 for
+        simplicity, but a value could be wider or narrower than a key. Only Q and K are forced to match, because
+        only they get compared.</p>
+      </div>
+    </section>
+    <!-- ============================================================ MODULE 4: SCORES -->
+    <section id="m4" class="module">
+      <h2><span class="num">04</span> Attention scores <span class="o">=</span> <span class="q">Query</span> <span class="o">&middot;</span> <span class="k">Key</span> <span class="badge combination">Combination</span></h2>
+      <p class="lead">Our first click: compare every query with every key to score who is relevant to whom.</p>
+
+      <div class="recap">
+        <span class="rl">Bricks so far</span>
+        <span class="chip q">Query</span><span class="plus">+</span><span class="chip k">Key</span>
+        <span class="plus">&rarr;</span><span class="chip o">Attention scores</span>
+      </div>
+
+      <div class="callout why">
+        <div class="lab">Why we click these two together</div>
+        <p>We want a number for &ldquo;how relevant is token&nbsp;j to token&nbsp;i?&rdquo; The <b class="q">query</b>
+        of&nbsp;i is its question; the <b class="k">key</b> of&nbsp;j is what&nbsp;j advertises. The <b>dot
+        product</b> between them (multiply matching slots, then add them up) is large when the two vectors point
+        the same way &mdash; that is exactly &ldquo;this key answers that query.&rdquo; Do it for all pairs and you
+        get a full relevance table.</p>
+      </div>
+      <div class="callout break">
+        <div class="lab">What breaks if we skip it</div>
+        <p>Without comparing queries to keys, the model has no way to decide which tokens should influence which.
+        It would be stuck treating every token equally, or leaning on fixed hand-written rules about word
+        position. There would be no <em>content-based</em> routing of information &mdash; which is the entire point
+        of attention.</p>
+      </div>
+      <div class="callout analogy">
+        <div class="lab">Analogy &mdash; speed dating</div>
+        <p>Everyone (query) greets everyone else (key). The warmth of each handshake is the score. After the round
+        you hold a grid of who clicked with whom.</p>
+      </div>
+
+      <h3>Running example <span class="mini">&mdash; the raw 6&times;6 score grid</span></h3>
+      <p>We compute <b class="o">scores</b> = <b class="q">Q</b> &middot; <b class="k">K</b><sup>T</sup>, giving
+      shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="6">6</span></span>. Row&nbsp;<span class="mono">i</span> is token&nbsp;i&rsquo;s query scored against
+      all six keys. Below, rows are query tokens and columns are key tokens; the <b class="q">cat</b> row is
+      outlined because we follow it.</p>
+
+      <div class="mcap">rows = <b class="q">query</b> token &nbsp;&middot;&nbsp; columns = <b class="k">key</b> token &nbsp;&middot;&nbsp; brighter = higher raw score</div>
+      <div class="mgrid" id="scores-h1"></div>
+
+      <p style="font-size:13px">Read the <b class="q">cat</b> row: it scores
+      <span class="mono o">[1, 2, 2, 1, 1, 3]</span> against
+      <span class="mono k">[The, cat, sat, on, the, mat]</span>. The loud key
+      <span class="mono k">"mat"</span> wins with a raw <b class="o">3</b>. These are not probabilities yet
+      &mdash; just raw alignment. Module&nbsp;5 fixes that.</p>
+
+      <div class="io">
+        <div class="box in"><div class="h">Input</div><b class="q">Q</b> and <b class="k">K</b>
+          <div class="desc">each shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span></div></div>
+        <div class="arw">&rarr;</div>
+        <div class="box out"><div class="h">Output</div><b class="o">scores</b> &mdash; a relevance grid
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="6">6</span></span> (every token vs every token)</div></div>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>Name</th><th>Shape</th><th>What each dimension means</th><th>Typical real values</th><th>Input &rarr; Output</th></tr></thead>
+        <tbody>
+          <tr><td class="name q">Q (queries)</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></td>
+            <td>rows = tokens asking; columns = d_k</td>
+            <td>from module 1</td>
+            <td class="iox">6&times;4 &rarr; 6&times;6</td></tr>
+          <tr><td class="name k">K<sup>T</sup> (keys, transposed)</td>
+            <td class="shape"><span class="dim" data-dim="4">4</span>&times;<span class="dim" data-dim="6">6</span></td>
+            <td>flipped so its rows (d_k) line up with Q&rsquo;s columns</td>
+            <td>transpose just re-orients K</td>
+            <td class="iox">6&times;4 &rarr; 6&times;6</td></tr>
+          <tr><td class="name o">scores</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="6">6</span></td>
+            <td>row = query token; column = key token; cell = their dot product</td>
+            <td>bigger = more aligned; unbounded</td>
+            <td class="iox">6&times;4 &rarr; 6&times;6</td></tr>
+        </tbody>
+      </table></div>
+
+      <button class="math-toggle" data-target="math4" aria-expanded="false"><span class="sig">&sum;</span> <span class="mt-label">Show math</span></button>
+      <div class="math-content" id="math4">
+        <p style="font-size:13px">One matrix multiply produces the whole grid. The middle dimension
+        <span class="hlo">4</span> is where the dot product happens and then vanishes:</p>
+        <div class="calc"><span class="hlo">scores</span> <span class="op">=</span> <span class="hlq">Q</span> <span class="op">&middot;</span> <span class="hlk">K</span><sup>T</sup>
+          &nbsp;&nbsp;&rarr;&nbsp;&nbsp; <span class="hlo">(6&times;4)</span> <span class="op">&middot;</span> <span class="hlo">(4&times;6)</span> <span class="op">&rarr;</span> <span class="hlo">6&times;6</span></div>
+        <p style="font-size:13px">Zooming into a single cell &mdash; <b class="q">cat</b>&rsquo;s query
+        <span class="hlq">[1,1,0,1]</span> against <b class="k">mat</b>&rsquo;s key <span class="hlk">[1,1,1,1]</span>:</p>
+        <div class="calc">(1&times;1) <span class="op">+</span> (1&times;1) <span class="op">+</span> (0&times;1) <span class="op">+</span> (1&times;1) <span class="op">=</span> <span class="hlo">3</span></div>
+        <div class="calc">vs <b class="k">on</b> <span class="hlk">[0,0,1,1]</span>: (1&middot;0)+(1&middot;0)+(0&middot;1)+(1&middot;1) <span class="op">=</span> <span class="hlo">1</span></div>
+        <p style="font-size:13px">Same query, different key &rarr; different score. That difference is the seed of
+        attention.</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ MODULE 5: SOFTMAX + SCALING -->
+    <section id="m5" class="module">
+      <h2><span class="num">05</span> Softmax + scaling <span class="badge transform">Transform</span></h2>
+      <p class="lead">Turn raw scores into clean attention <em>weights</em> that are positive and sum to 1.</p>
+
+      <div class="callout simple">
+        <div class="lab">In plain language</div>
+        <p>Raw scores can be any size, which is awkward. This step does two things: <b>scale</b> them down so they
+        are not too extreme, then run <b class="o">softmax</b>, which squashes a row of numbers into positive
+        weights that add up to exactly 1. Now each row is a tidy &ldquo;how I split my attention&rdquo; recipe.</p>
+      </div>
+      <div class="callout analogy">
+        <div class="lab">Analogy &mdash; volume knob, then slicing a pie</div>
+        <p><b>Scaling</b> is turning the volume down so loud scores don&rsquo;t clip. <b>Softmax</b> is slicing a
+        single pie of 100% attention among the tokens: the biggest score gets the biggest slice, but everyone
+        gets a sliver.</p>
+      </div>
+
+      <h3>Why divide by &radic;d_k first?</h3>
+      <p>Here <b>d_k = 4</b> (the query/key width), so we divide every score by
+      <span class="mono">&radic;4 = 2</span>. When d_k is large, dot products tend to grow large too, and softmax
+      of very large numbers becomes razor-sharp &mdash; it puts almost all weight on one token and the learning
+      signal (the <b>gradient</b>, the nudge used to improve the model) nearly vanishes. Dividing by
+      <span class="mono">&radic;d_k</span> keeps the scores in a sensible range so training stays healthy.</p>
+
+      <h3>Running example <span class="mini">&mdash; the &ldquo;cat&rdquo; row, all the way through</span></h3>
+      <p>Raw <span class="mono o">[1, 2, 2, 1, 1, 3]</span> &rarr; divide by 2 &rarr; scaled
+      <span class="mono o">[0.5, 1.0, 1.0, 0.5, 0.5, 1.5]</span> &rarr; softmax &rarr; the weights below. They are
+      all positive and sum to <b>1.00</b>:</p>
+
+      <div class="bars">
+        <div class="r"><span class="kk">The</span><span class="track"><span class="fill" style="width:37%"></span></span><span class="val">0.111</span></div>
+        <div class="r"><span class="kk">cat</span><span class="track"><span class="fill" style="width:61%"></span></span><span class="val">0.183</span></div>
+        <div class="r"><span class="kk">sat</span><span class="track"><span class="fill" style="width:61%"></span></span><span class="val">0.183</span></div>
+        <div class="r"><span class="kk">on</span><span class="track"><span class="fill" style="width:37%"></span></span><span class="val">0.111</span></div>
+        <div class="r"><span class="kk">the</span><span class="track"><span class="fill" style="width:37%"></span></span><span class="val">0.111</span></div>
+        <div class="r"><span class="kk">mat</span><span class="track"><span class="fill" style="width:100%"></span></span><span class="val">0.302</span></div>
+      </div>
+      <p style="font-size:13px;color:var(--text-muted)"><b class="q">cat</b> ends up sending about 30% of its
+      attention to <b class="k">mat</b>, and the rest is spread around. Do this for every row and the whole score
+      grid becomes the attention-weight grid:</p>
+
+      <div class="mcap">Attention weights (after scale + softmax) &mdash; every row sums to 1.00; <b class="q">cat</b> row outlined</div>
+      <div class="mgrid" id="weights-h1"></div>
+
+      <div class="io">
+        <div class="box in"><div class="h">Input</div><b class="o">scores</b> &mdash; raw relevance grid
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="6">6</span></span></div></div>
+        <div class="arw">&rarr;</div>
+        <div class="box out"><div class="h">Output</div><b class="o">weights</b> &mdash; each row sums to 1
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="6">6</span></span> (a probability recipe per token)</div></div>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>Name</th><th>Shape</th><th>What each dimension means</th><th>Typical real values</th><th>Input &rarr; Output</th></tr></thead>
+        <tbody>
+          <tr><td class="name o">raw scores</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="6">6</span></td>
+            <td>row = query; column = key; unbounded numbers</td>
+            <td>from module 4</td>
+            <td class="iox">6&times;6 &rarr; 6&times;6</td></tr>
+          <tr><td class="name o">scaled scores</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="6">6</span></td>
+            <td>same grid, divided by &radic;d_k = 2</td>
+            <td>keeps values calm before softmax</td>
+            <td class="iox">6&times;6 &rarr; 6&times;6</td></tr>
+          <tr><td class="name o">attention weights</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="6">6</span></td>
+            <td>row = query; each row is positive and sums to 1</td>
+            <td>values in <span class="mono">0&hellip;1</span></td>
+            <td class="iox">6&times;6 &rarr; 6&times;6</td></tr>
+        </tbody>
+      </table></div>
+
+      <button class="math-toggle" data-target="math5" aria-expanded="false"><span class="sig">&sum;</span> <span class="mt-label">Show math</span></button>
+      <div class="math-content" id="math5">
+        <p style="font-size:13px">Softmax of a row turns each number <span class="mono">x</span> into
+        <span class="mono">e<sup>x</sup></span> divided by the sum of all the <span class="mono">e</span>&rsquo;s
+        in that row. For the scaled <b class="q">cat</b> row <span class="hlo">[0.5, 1.0, 1.0, 0.5, 0.5, 1.5]</span>:</p>
+        <div class="calc">e<sup>0.5</sup>=1.649 &nbsp; e<sup>1.0</sup>=2.718 &nbsp; e<sup>1.5</sup>=4.482</div>
+        <div class="calc">sum <span class="op">=</span> 1.649+2.718+2.718+1.649+1.649+4.482 <span class="op">=</span> <span class="hlo">14.864</span></div>
+        <div class="calc">weight(mat) <span class="op">=</span> 4.482 <span class="op">/</span> 14.864 <span class="op">=</span> <span class="hlo">0.302</span></div>
+        <div class="calc">check: 0.111+0.183+0.183+0.111+0.111+0.302 <span class="op">=</span> <span class="hlo">1.000</span> &check;</div>
+        <p style="font-size:13px">Because every weight comes from <span class="mono">e<sup>x</sup></span> (always
+        positive) divided by the row total, the row can never go negative and always lands on exactly 1. That is
+        the guarantee we lean on in the next module.</p>
+      </div>
+    </section>
+    <!-- ============================================================ MODULE 6: CONTEXT VECTOR -->
+    <section id="m6" class="module">
+      <h2><span class="num">06</span> Context vector <span class="o">=</span> <span class="o">weights</span> <span class="o">&middot;</span> <span class="v">Value</span> <span class="badge combination">Combination</span></h2>
+      <p class="lead">Now use each token&rsquo;s weights to blend everyone&rsquo;s values into one tailored summary.</p>
+
+      <div class="recap">
+        <span class="rl">Bricks so far</span>
+        <span class="chip o">Attention weights</span><span class="plus">+</span><span class="chip v">Value</span>
+        <span class="plus">&rarr;</span><span class="chip o">Context vector</span>
+      </div>
+
+      <div class="callout why">
+        <div class="lab">Why we click these two together</div>
+        <p>The <b class="o">weights</b> say <em>how much</em> to listen to each token; the <b class="v">values</b>
+        are <em>what each token says</em>. Multiply each value by its weight and add them up, and you get a
+        <b class="o">context vector</b>: a custom-mixed summary of the whole sentence, seen from one token&rsquo;s
+        point of view. Because the weights sum to 1, this is a proper weighted average &mdash; it stays on the
+        same scale as the values.</p>
+      </div>
+      <div class="callout break">
+        <div class="lab">What breaks if we skip it</div>
+        <p>Two ways it falls apart. Drop the <b class="v">values</b> and the weights describe a split of attention
+        over nothing &mdash; there is no content to carry. Drop the <b class="o">weighting</b> and you would just
+        average all values equally, so every token would receive the <em>identical</em> summary and the model
+        could no longer focus on what matters for each word. The weighted blend is where &ldquo;paying
+        attention&rdquo; actually pays off.</p>
+      </div>
+      <div class="callout analogy">
+        <div class="lab">Analogy &mdash; a recipe</div>
+        <p>Weights are the proportions in a recipe (30% mat, 18% cat, &hellip;); values are the ingredients. Mix
+        the ingredients in those proportions and you get the finished dish &mdash; this token&rsquo;s context.</p>
+      </div>
+
+      <h3>Running example <span class="mini">&mdash; building &ldquo;cat&rdquo;&rsquo;s context</span></h3>
+      <p>Take <b class="q">cat</b>&rsquo;s weights <span class="mono o">[0.111, 0.183, 0.183, 0.111, 0.111, 0.302]</span>
+      and the six <b class="v">value</b> vectors. Scale each value by its weight, add them up dimension by
+      dimension, and out comes a single <span class="mono">4</span>-number context vector:</p>
+
+      <div class="calc" style="white-space:normal;line-height:2.1">
+        <span class="hlo">context(cat)</span> <span class="op">=</span>
+        0.111&middot;<span class="hlv">V(The)</span> <span class="op">+</span>
+        0.183&middot;<span class="hlv">V(cat)</span> <span class="op">+</span>
+        0.183&middot;<span class="hlv">V(sat)</span> <span class="op">+</span>
+        0.111&middot;<span class="hlv">V(on)</span> <span class="op">+</span>
+        0.111&middot;<span class="hlv">V(the)</span> <span class="op">+</span>
+        0.302&middot;<span class="hlv">V(mat)</span>
+        &nbsp;<span class="op">=</span>&nbsp; <span class="hlo">[0.556, 0.501, 0.513, 0.503]</span>
+      </div>
+      <p style="font-size:13px;color:var(--text-muted)"><b class="k">mat</b> has the biggest weight, so
+      <b class="k">mat</b>&rsquo;s value pulls the result toward itself &mdash; but every token still contributes
+      a little. Do this for all six query tokens and you get the full context matrix (shape
+      <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span>), one summary row per token:</p>
+
+      <div class="tw"><table style="min-width:420px">
+        <thead><tr><th>Query token</th><th>Context vector (d_v = 4)</th></tr></thead>
+        <tbody>
+          <tr><td class="name q">The</td><td class="mono o">[0.528, 0.392, 0.425, 0.449]</td></tr>
+          <tr><td class="name q">cat</td><td class="mono o">[0.556, 0.501, 0.513, 0.503]</td></tr>
+          <tr><td class="name q">sat</td><td class="mono o">[0.600, 0.516, 0.437, 0.478]</td></tr>
+          <tr><td class="name q">on</td><td class="mono o">[0.534, 0.449, 0.468, 0.478]</td></tr>
+          <tr><td class="name q">the</td><td class="mono o">[0.528, 0.392, 0.425, 0.449]</td></tr>
+          <tr><td class="name q">mat</td><td class="mono o">[0.567, 0.481, 0.436, 0.454]</td></tr>
+        </tbody>
+      </table></div>
+      <p style="font-size:13px;color:var(--text-muted)">The two <span class="mono q">"the"</span> rows are
+      identical again &mdash; identical queries produced identical weights, so they blend the values the same way.
+      The example stays perfectly consistent end to end.</p>
+
+      <div class="io">
+        <div class="box in"><div class="h">Input</div><b class="o">weights</b> and <b class="v">V</b>
+          <div class="desc"><span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="6">6</span></span> and <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span></div></div>
+        <div class="arw">&rarr;</div>
+        <div class="box out"><div class="h">Output</div><b class="o">context</b> &mdash; one summary per token
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span> (this head is now done!)</div></div>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>Name</th><th>Shape</th><th>What each dimension means</th><th>Typical real values</th><th>Input &rarr; Output</th></tr></thead>
+        <tbody>
+          <tr><td class="name o">attention weights</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="6">6</span></td>
+            <td>row = query; each row sums to 1</td>
+            <td>from module 5</td>
+            <td class="iox">6&times;6 &rarr; 6&times;4</td></tr>
+          <tr><td class="name v">V (values)</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></td>
+            <td>row = token; column = content feature (d_v)</td>
+            <td>from module 3</td>
+            <td class="iox">6&times;6 &rarr; 6&times;4</td></tr>
+          <tr><td class="name o">context vectors</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></td>
+            <td>row = token; a weighted blend of all values from that token&rsquo;s view</td>
+            <td>same scale as the values</td>
+            <td class="iox">6&times;6 &rarr; 6&times;4</td></tr>
+        </tbody>
+      </table></div>
+
+      <button class="math-toggle" data-target="math6" aria-expanded="false"><span class="sig">&sum;</span> <span class="mt-label">Show math</span></button>
+      <div class="math-content" id="math6">
+        <p style="font-size:13px">It is one more matrix multiply. The shared <span class="hlo">6</span>
+        (number of tokens being summed over) cancels, turning the weight grid and the value stack into context:</p>
+        <div class="calc"><span class="hlo">context</span> <span class="op">=</span> <span class="hlo">weights</span> <span class="op">&middot;</span> <span class="hlv">V</span>
+          &nbsp;&nbsp;&rarr;&nbsp;&nbsp; <span class="hlo">(6&times;6)</span> <span class="op">&middot;</span> <span class="hlo">(6&times;4)</span> <span class="op">&rarr;</span> <span class="hlo">6&times;4</span></div>
+        <p style="font-size:13px">Dimension 0 of <b class="q">cat</b>&rsquo;s context, computed by hand:</p>
+        <div class="calc">0.111&middot;0.5 + 0.183&middot;0.9 + 0.183&middot;0.2 + 0.111&middot;0.3 + 0.111&middot;0.5 + 0.302&middot;0.7 <span class="op">=</span> <span class="hlo">0.556</span></div>
+        <p style="font-size:13px">That single number 0.556 is a weighted taste of every token&rsquo;s first value
+        feature. Repeat across the other 3 dimensions and you have the whole context vector.</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ MODULE 7: MULTI-HEAD -->
+    <section id="m7" class="module">
+      <h2><span class="num">07</span> Multi-head attention <span class="badge combination">Combination</span></h2>
+      <p class="lead">Everything so far <em>was one head</em>. Run several in parallel, then blend their results.</p>
+
+      <div class="recap">
+        <span class="rl">Bricks so far</span>
+        <span class="chip o">One full head</span>
+        <span style="font-size:11px;color:var(--text-muted)">(Q&rarr;K&rarr;scores&rarr;softmax&rarr;V&rarr;context)</span>
+        <span class="plus">&times; 2</span>
+        <span class="plus">&rarr;</span><span class="chip o">Multi-head output</span>
+      </div>
+
+      <div class="callout why">
+        <div class="lab">Why we run several heads and combine them</div>
+        <p>A single head can only look one way at a time &mdash; it produces just one attention pattern. But a
+        sentence has many kinds of relationship at once (subject&ndash;verb, noun&ndash;article, word&ndash;position).
+        So we run <b>num_heads = 2</b> complete attention pipelines in parallel, each with its <em>own</em> learned
+        Q/K/V projections and each working in a smaller <span class="mono">4</span>-dim <b>subspace</b> (a
+        lower-dimensional slice of the representation). Each head can specialise. Then we glue their outputs back
+        together and mix them with one final learned matrix, <b class="o">W<sub>O</sub></b>.</p>
+      </div>
+      <div class="callout break">
+        <div class="lab">What breaks if we skip it (use only one head)</div>
+        <p>With a single head, all those relationship types must be crammed into one attention pattern, and they
+        interfere. The model can attend to &ldquo;<b class="k">mat</b> relates to <b class="q">sat</b>&rdquo; or to
+        &ldquo;<b class="k">the</b> relates to <b class="q">cat</b>,&rdquo; but not cleanly track both at once. You
+        lose a lot of representational richness for very little saving, since each head is only
+        <span class="mono">1/num_heads</span> as wide.</p>
+      </div>
+      <div class="callout analogy">
+        <div class="lab">Analogy &mdash; a panel of experts</div>
+        <p>Each head is a specialist reading the same sentence through a different lens. Concatenation lays all
+        their notes side by side; <b class="o">W<sub>O</sub></b> is the editor who blends the notes into one
+        coherent report.</p>
+      </div>
+
+      <h3>Running example <span class="mini">&mdash; two heads see the sentence differently</span></h3>
+      <p>Head&nbsp;1 is the head we built in modules 1&ndash;6. Head&nbsp;2 uses different learned projections, so
+      it produces a different attention pattern from the very same sentence. Compare the two weight grids (the
+      <b class="q">cat</b> row is outlined in both):</p>
+
+      <div class="heads">
+        <div class="hcol">
+          <div class="htitle o">Head 1 &mdash; attention weights</div>
+          <div class="mgrid" id="head1-w"></div>
+        </div>
+        <div class="hcol">
+          <div class="htitle o">Head 2 &mdash; attention weights</div>
+          <div class="mgrid" id="head2-w"></div>
+        </div>
+      </div>
+      <p style="font-size:13px;color:var(--text-muted)">Same words, two different focus patterns &mdash; that is
+      the whole point. In head&nbsp;1, <b class="q">cat</b> leans hardest on <b class="k">mat</b>; in head&nbsp;2 it
+      spreads more evenly across <b class="k">cat/sat/on/mat</b>. Each head has already run the full pipeline and
+      produced its own context row for <b class="q">cat</b>:</p>
+
+      <div class="vecrow"><span class="tok o" style="width:60px">head 1</span><span class="mono">[ 0.556, 0.501, 0.513, 0.503 ]</span></div>
+      <div class="vecrow"><span class="tok o" style="width:60px">head 2</span><span class="mono">[ 0.484, 0.534, 0.392, 0.465 ]</span></div>
+
+      <h3>Click them together: concatenate, then project</h3>
+      <p>Lay the two <span class="mono">4</span>-dim context rows end to end &rarr; one <span class="mono">8</span>-dim
+      row. Do that for all tokens and you rebuild a <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></span> matrix &mdash; back to full
+      width. A final learned matrix <b class="o">W<sub>O</sub></b> (<span class="shape"><span class="dim" data-dim="8">8</span>&times;<span class="dim" data-dim="8">8</span></span>) mixes the heads so
+      they can talk to each other:</p>
+
+      <div class="calc" style="white-space:normal;line-height:2.1">
+        concat(<span class="hlo">head1</span>, <span class="hlo">head2</span>) for cat <span class="op">=</span>
+        <span class="hlo">[0.556, 0.501, 0.513, 0.503,&nbsp; 0.484, 0.534, 0.392, 0.465]</span>
+        <br>&rarr; &middot; <span class="hlo">W<sub>O</sub></span> &rarr; final output for cat &nbsp;&asymp;&nbsp;
+        <span class="hlo">[0.61, 0.55, 0.47, 0.52, 0.50, 0.49, 0.54, 0.51]</span>
+        <span style="color:var(--text-muted);font-size:11px">(illustrative &mdash; depends on learned W<sub>O</sub>)</span>
+      </div>
+
+      <div class="io">
+        <div class="box in"><div class="h">Input</div>2 heads&rsquo; contexts
+          <div class="desc">each <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></span></div></div>
+        <div class="arw">&rarr;</div>
+        <div class="box out"><div class="h">Output</div>multi-head output
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></span> (full d_model again)</div></div>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>Name</th><th>Shape</th><th>What each dimension means</th><th>Typical real values</th><th>Input &rarr; Output</th></tr></thead>
+        <tbody>
+          <tr><td class="name o">per-head context (&times;2)</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="4">4</span></td>
+            <td>one context matrix from each head, in a 4-dim subspace</td>
+            <td>num_heads is <span class="mono">8&ndash;128</span> in real models</td>
+            <td class="iox">6&times;4 each</td></tr>
+          <tr><td class="name o">concatenated heads</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></td>
+            <td>heads laid side by side; 4 + 4 = 8 rebuilds d_model</td>
+            <td>num_heads &times; d_k = d_model</td>
+            <td class="iox">2&times;(6&times;4) &rarr; 6&times;8</td></tr>
+          <tr><td class="name o">W<sub>O</sub> (learned)</td>
+            <td class="shape"><span class="dim" data-dim="8">8</span>&times;<span class="dim" data-dim="8">8</span></td>
+            <td>mixes the concatenated heads into one representation</td>
+            <td>learned output projection</td>
+            <td class="iox">6&times;8 &rarr; 6&times;8</td></tr>
+          <tr><td class="name o">multi-head output</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></td>
+            <td>row = token; full-width attended representation</td>
+            <td>ready to hand to the rest of the block</td>
+            <td class="iox">6&times;8 &rarr; 6&times;8</td></tr>
+        </tbody>
+      </table></div>
+
+      <button class="math-toggle" data-target="math7" aria-expanded="false"><span class="sig">&sum;</span> <span class="mt-label">Show math</span></button>
+      <div class="math-content" id="math7">
+        <p style="font-size:13px">The full recipe, with <span class="mono">h</span> = 2 heads:</p>
+        <div class="calc">head<sub>i</sub> <span class="op">=</span> Attention(<span class="hlq">Q<sub>i</sub></span>, <span class="hlk">K<sub>i</sub></span>, <span class="hlv">V<sub>i</sub></span>) &nbsp;&rarr;&nbsp; <span class="hlo">6&times;4</span></div>
+        <div class="calc">MultiHead <span class="op">=</span> concat(head<sub>1</sub>, head<sub>2</sub>) <span class="op">&middot;</span> <span class="hlo">W<sub>O</sub></span></div>
+        <div class="calc">shapes: <span class="hlo">(6&times;4)</span> &amp; <span class="hlo">(6&times;4)</span> <span class="op">&rarr;</span> concat <span class="hlo">6&times;8</span> <span class="op">&middot;</span> <span class="hlo">(8&times;8)</span> <span class="op">&rarr;</span> <span class="hlo">6&times;8</span></div>
+        <p style="font-size:13px">Notice the arithmetic <span class="hlo">num_heads &times; d_k = 2 &times; 4 = 8 =
+        d_model</span>. That is the standard trick: split d_model into heads, attend in parallel, concatenate back
+        to d_model. Total compute stays close to a single full-width head, but you gain many independent views.</p>
+      </div>
+    </section>
+    <!-- ============================================================ MODULE 8: TRANSFORMER BLOCK -->
+    <section id="m8" class="module">
+      <h2><span class="num">08</span> Inside a Transformer block <span class="badge combination">Combination</span></h2>
+      <p class="lead">Snap multi-head attention into its housing &mdash; the piece you actually stack to build GPT.</p>
+
+      <div class="recap">
+        <span class="rl">Bricks so far</span>
+        <span class="chip o">Multi-head attention</span><span class="plus">+</span>
+        <span class="chip" style="color:var(--text);border-color:var(--border)">Add &amp; Norm</span><span class="plus">+</span>
+        <span class="chip v">Feed-forward</span>
+        <span class="plus">&rarr;</span><span class="chip o">Transformer block</span>
+      </div>
+
+      <div class="callout why">
+        <div class="lab">Why we wrap attention in these extra parts</div>
+        <p>Attention alone mixes information <em>across</em> tokens, but a working block needs three more helpers:</p>
+        <ul class="clean">
+          <li><b>Residual (skip) connection</b> &mdash; add the block&rsquo;s input back to its output
+          (<span class="mono">x + Sublayer(x)</span>). Nothing the token already knew can be lost, and the
+          learning signal has a clean shortcut path, which is what lets us stack dozens of blocks.</li>
+          <li><b>Layer normalization</b> &mdash; re-centre and re-scale each token&rsquo;s vector (roughly mean 0,
+          spread 1) so activations don&rsquo;t drift too big or too small. It keeps training stable.</li>
+          <li><b>Feed-forward network (FFN)</b> &mdash; a small two-layer network applied to <em>each token
+          separately</em> (widen to <span class="mono">d_ff</span>, apply a non-linearity, shrink back). Attention
+          shares information between tokens; the FFN then <em>thinks hard about each token on its own</em>.</li>
+        </ul>
+      </div>
+      <div class="callout break">
+        <div class="lab">What breaks if we skip them</div>
+        <ul class="clean">
+          <li>No <b>residual</b> &rarr; deep stacks stop training (the signal fades), and a bad layer can wipe out
+          the original token information entirely.</li>
+          <li>No <b>layer norm</b> &rarr; activations blow up or collapse, and training becomes slow and unstable.</li>
+          <li>No <b>FFN</b> &rarr; the model can only ever take weighted averages of values. It has no per-token
+          non-linear processing, so its expressive power drops sharply.</li>
+        </ul>
+      </div>
+      <div class="callout analogy">
+        <div class="lab">Analogy &mdash; an assembly-line station</div>
+        <p>Attention = workers passing parts around the table so everyone shares context. Add &amp; Norm = quality
+        control that keeps each part intact and standardised. FFN = each worker then refines their own part.
+        Stack many identical stations and you build the finished product.</p>
+      </div>
+
+      <h3>Running example <span class="mini">&mdash; our 6&times;8 sequence through one block</span></h3>
+      <p>The key thing to watch is the shape on the right of every arrow: it never changes. The block takes a
+      <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></span> sequence and returns a <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></span> sequence &mdash;
+      <em>that shape preservation is exactly why blocks stack.</em> The FFN here widens to
+      <span class="mono">d_ff = 32</span> (a typical <span class="mono">4 &times; d_model</span>) and back.</p>
+
+      <div class="flow">
+        <div class="flow-box iob"><div class="t">Input sequence X</div><div class="s">6&times;8</div></div>
+        <div class="flow-arw">&darr;</div>
+        <div class="flow-box attn"><div class="t k">Multi-Head Self-Attention</div><div class="s">the whole of module 7 &rarr; 6&times;8</div>
+          <div class="subpills"><span class="pill q">Q</span><span class="pill k">K</span><span class="pill v">V</span><span class="pill o">&times;2 heads</span></div></div>
+        <div class="flow-arw">&darr;</div>
+        <div class="flow-box addn"><div class="t">&oplus; Add residual, then LayerNorm</div><div class="s">6&times;8 (shape kept)</div></div>
+        <div class="flow-arw">&darr;</div>
+        <div class="flow-box ffn"><div class="t v">Feed-Forward Network</div><div class="s">8 &rarr; 32 &rarr; 8, per token &rarr; 6&times;8</div></div>
+        <div class="flow-arw">&darr;</div>
+        <div class="flow-box addn"><div class="t">&oplus; Add residual, then LayerNorm</div><div class="s">6&times;8 (shape kept)</div></div>
+        <div class="flow-arw">&darr;</div>
+        <div class="flow-box iob"><div class="t">Output sequence</div><div class="s">6&times;8 &rarr; feeds the next identical block</div></div>
+      </div>
+      <p style="font-size:13px;color:var(--text-muted)">Real models simply repeat this block many times
+      (<span class="mono">12</span> in GPT-2 small, <span class="mono">96</span> in GPT-3). Because input and output
+      shapes match, you can chain as many as you like &mdash; the Lego set scales straight up.</p>
+
+      <div class="io">
+        <div class="box in"><div class="h">Input</div>token sequence X
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></span></div></div>
+        <div class="arw">&rarr;</div>
+        <div class="box out"><div class="h">Output</div>refined sequence
+          <div class="desc">shape <span class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></span> &mdash; <b>identical</b>, so it stacks</div></div>
+      </div>
+
+      <div class="tw"><table>
+        <thead><tr><th>Name</th><th>Shape</th><th>What each dimension means</th><th>Typical real values</th><th>Input &rarr; Output</th></tr></thead>
+        <tbody>
+          <tr><td class="name">Input X</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></td>
+            <td>row = token; column = d_model feature</td>
+            <td>output of the previous block (or the embeddings)</td>
+            <td class="iox">6&times;8 &rarr; 6&times;8</td></tr>
+          <tr><td class="name o">Multi-head attention</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></td>
+            <td>tokens now mixed with relevant context</td>
+            <td>module 7</td>
+            <td class="iox">6&times;8 &rarr; 6&times;8</td></tr>
+          <tr><td class="name">Add &amp; LayerNorm</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></td>
+            <td>input added back, then each row re-scaled</td>
+            <td>keeps info + stabilises</td>
+            <td class="iox">6&times;8 &rarr; 6&times;8</td></tr>
+          <tr><td class="name v">Feed-forward (via d_ff)</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="32">32</span></td>
+            <td>each token widened to d_ff, non-linearity, shrunk back to 8</td>
+            <td>d_ff typically <span class="mono">4 &times; d_model</span></td>
+            <td class="iox">6&times;8 &rarr; 6&times;32 &rarr; 6&times;8</td></tr>
+          <tr><td class="name">Block output</td>
+            <td class="shape"><span class="dim" data-dim="6">6</span>&times;<span class="dim" data-dim="8">8</span></td>
+            <td>row = token; ready for the next block</td>
+            <td>same shape as the input &mdash; stackable</td>
+            <td class="iox">6&times;8 &rarr; 6&times;8</td></tr>
+        </tbody>
+      </table></div>
+
+      <button class="math-toggle" data-target="math8" aria-expanded="false"><span class="sig">&sum;</span> <span class="mt-label">Show math</span></button>
+      <div class="math-content" id="math8">
+        <p style="font-size:13px">The block is two &ldquo;sublayer + add + norm&rdquo; sandwiches. Written out:</p>
+        <div class="calc">a <span class="op">=</span> LayerNorm( <span class="hlq">X</span> <span class="op">+</span> MultiHead(<span class="hlq">X</span>) ) &nbsp;&rarr;&nbsp; <span class="hlo">6&times;8</span></div>
+        <div class="calc">out <span class="op">=</span> LayerNorm( a <span class="op">+</span> FFN(a) ) &nbsp;&rarr;&nbsp; <span class="hlo">6&times;8</span></div>
+        <p style="font-size:13px">Inside the FFN, the shapes fan out and back (ReLU means &ldquo;keep positives,
+        zero the rest&rdquo; &mdash; the non-linearity):</p>
+        <div class="calc">FFN(a) <span class="op">=</span> ReLU( a <span class="op">&middot;</span> W<sub>1</sub> ) <span class="op">&middot;</span> W<sub>2</sub></div>
+        <div class="calc"><span class="hlo">(6&times;8)</span> <span class="op">&middot;</span> <span class="hlo">(8&times;32)</span> <span class="op">&rarr;</span> <span class="hlo">6&times;32</span> <span class="op">&middot;</span> <span class="hlo">(32&times;8)</span> <span class="op">&rarr;</span> <span class="hlo">6&times;8</span></div>
+        <p style="font-size:13px">Every arrow lands back on <span class="hlo">6&times;8</span>. Same shape in, same
+        shape out &mdash; the single property that lets you stack the block into a deep model.</p>
+      </div>
+    </section>
+    <!-- ============================================================ PLAYGROUND -->
+    <section id="playground" class="module">
+      <h2><span class="num">&#9656;</span> Playground <span class="badge transform">Interactive</span></h2>
+      <p class="lead">Type a sentence and watch a real attention grid compute, softmax, and light up.</p>
+
+      <p>This is the whole pipeline in miniature, running live in your browser. It builds deterministic
+      &ldquo;dummy&rdquo; <b class="q">query</b> and <b class="k">key</b> vectors from each word (so it works for
+      <em>any</em> sentence you type, and the same word always gets the same vectors), scores every query against
+      every key, divides by <span class="mono">&radic;d_k</span>, and runs <b class="o">softmax</b> on each row.
+      Every row is guaranteed to sum to <b>1.00</b> &mdash; check the <span class="mono">&Sigma;</span> column.</p>
+
+      <div class="pg">
+        <label for="pgInput">Sentence</label>
+        <input id="pgInput" class="pg-input" type="text" value="The cat sat on the mat"
+               autocomplete="off" spellcheck="false" aria-describedby="pgHint">
+        <div id="pgHint" class="pg-hint">Rows = <b class="q">query</b> token &nbsp;&middot;&nbsp; columns =
+          <b class="k">key</b> token &nbsp;&middot;&nbsp; brighter cell = more attention. Click a blue query token
+          on the left (or press <span class="kbd">Tab</span> then <span class="kbd">Enter</span>) to highlight its
+          full distribution.</div>
+        <div id="heatmap" class="heatmap" role="grid" aria-label="Attention weight heatmap"></div>
+        <div id="pgNote" class="pg-note"></div>
+        <div id="pgReadout" class="pg-readout"></div>
+      </div>
+      <p style="font-size:12.5px;color:var(--text-muted)">Note: these dummy vectors are for feel and interactivity,
+      so the exact weights here won&rsquo;t match the hand-picked numbers in modules 1&ndash;6 &mdash; but the
+      mechanism (score &rarr; scale &rarr; softmax &rarr; rows summing to 1) is identical.</p>
+    </section>
+
+    <!-- ============================================================ RECAP -->
+    <section id="recap" class="module">
+      <h2><span class="num">&#10022;</span> The full build</h2>
+      <p class="lead">Every brick, in the order we clicked them together.</p>
+
+      <p>Here is the entire set, snapped together. Read it top to bottom and you have re-derived self-attention
+      from parts:</p>
+      <ul class="clean">
+        <li><b class="q">Query</b>, <b class="k">Key</b>, <b class="v">Value</b> <span style="color:var(--text-muted)">[bricks]</span> &mdash;
+        three learned views of each token: what it seeks, what it advertises, what it offers.
+        <span class="mono">6&times;8 &rarr; 6&times;4</span> each.</li>
+        <li><b class="o">Attention scores</b> <span style="color:var(--text-muted)">[combination]</span> &mdash;
+        <b class="q">Q</b>&middot;<b class="k">K</b><sup>T</sup> compares every pair.
+        <span class="mono">(6&times;4)&middot;(4&times;6) &rarr; 6&times;6</span>.</li>
+        <li><b class="o">Softmax + scaling</b> <span style="color:var(--text-muted)">[transform]</span> &mdash;
+        divide by <span class="mono">&radic;d_k</span>, then squash each row to positive weights that sum to 1.
+        <span class="mono">6&times;6 &rarr; 6&times;6</span>.</li>
+        <li><b class="o">Context vector</b> <span style="color:var(--text-muted)">[combination]</span> &mdash;
+        weights&middot;<b class="v">V</b> blends the values into one summary per token. <em>That finishes a single
+        head.</em> <span class="mono">(6&times;6)&middot;(6&times;4) &rarr; 6&times;4</span>.</li>
+        <li><b class="o">Multi-head</b> <span style="color:var(--text-muted)">[combination]</span> &mdash; run
+        <span class="mono">2</span> heads in parallel, concatenate, mix with <b class="o">W<sub>O</sub></b>.
+        <span class="mono">2&times;(6&times;4) &rarr; 6&times;8</span>.</li>
+        <li><b class="o">Transformer block</b> <span style="color:var(--text-muted)">[combination]</span> &mdash;
+        wrap it in residual + LayerNorm + a feed-forward network. Input and output are both
+        <span class="mono">6&times;8</span>, so you stack the block as many times as you like.</li>
+      </ul>
+
+      <div class="callout simple">
+        <div class="lab">The one-sentence version</div>
+        <p>Attention lets every token look at every other token, decide how relevant each one is from its own
+        point of view (<b class="q">Q</b>&middot;<b class="k">K</b> &rarr; softmax), and pull in a weighted blend of
+        what they offer (<b class="v">V</b>) &mdash; done in several parallel views and wrapped in a stackable block.</p>
+      </div>
+
+      <p class="foot">Self-contained explainer &mdash; no external fonts, scripts, styles, or network calls. The
+      Q/K/V numbers are small and hand-picked to be easy to follow by hand; real models use the identical
+      mechanics at much larger scale. Colors follow GitHub&rsquo;s dark palette, with
+      <span class="q">Query&nbsp;blue</span>, <span class="k">Key&nbsp;purple</span>,
+      <span class="v">Value&nbsp;green</span>, and <span class="o">derived&nbsp;orange</span> used consistently
+      throughout.</p>
+    </section>
+
+  </main>
+</div>
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- canonical worked-example data (matches the modules exactly) ---------- */
+  var TOKENS = ["The","cat","sat","on","the","mat"];
+  var RAW_H1 = [
+    [2,1,1,1,2,2],
+    [1,2,2,1,1,3],
+    [1,3,1,2,1,3],
+    [1,1,1,1,1,2],
+    [2,1,1,1,2,2],
+    [1,2,1,1,1,2]
+  ];
+  var W_H1 = [
+    [0.207,0.126,0.126,0.126,0.207,0.207],
+    [0.111,0.183,0.183,0.111,0.111,0.302],
+    [0.099,0.270,0.099,0.163,0.099,0.270],
+    [0.150,0.150,0.150,0.150,0.150,0.248],
+    [0.207,0.126,0.126,0.126,0.207,0.207],
+    [0.137,0.226,0.137,0.137,0.137,0.226]
+  ];
+  var W_H2 = [
+    [0.226,0.137,0.137,0.137,0.226,0.137],
+    [0.116,0.192,0.192,0.192,0.116,0.192],
+    [0.160,0.264,0.097,0.160,0.160,0.160],
+    [0.160,0.160,0.160,0.097,0.160,0.264],
+    [0.226,0.137,0.137,0.137,0.226,0.137],
+    [0.160,0.097,0.264,0.160,0.160,0.160]
+  ];
+
+  /* ---------- tiny DOM helper ---------- */
+  function mkCell(text, cls){
+    var d = document.createElement("div");
+    d.className = cls;
+    d.textContent = text;
+    return d;
+  }
+
+  /* ---------- static coloured matrix (used in modules 4, 5, 7) ---------- */
+  function buildStaticMatrix(el, rowLabels, colLabels, M, mode, hlRow){
+    if(!el) return;
+    var n = colLabels.length;
+    el.style.gridTemplateColumns = "minmax(46px,auto) repeat(" + n + ", minmax(42px,1fr))";
+    el.innerHTML = "";
+    el.appendChild(mkCell("", "cell lbl"));
+    colLabels.forEach(function(c){ el.appendChild(mkCell(c, "cell lbl hkey")); });
+    var gmax = 0;
+    M.forEach(function(r){ r.forEach(function(v){ if(v > gmax) gmax = v; }); });
+    rowLabels.forEach(function(r, i){
+      el.appendChild(mkCell(r, "cell lbl hq" + (hlRow === i ? " selrow" : "")));
+      var rmax = Math.max.apply(null, M[i]);
+      M[i].forEach(function(v){
+        var norm = (mode === "weight") ? (rmax ? v / rmax : 0) : (gmax ? v / gmax : 0);
+        var a = 0.10 + 0.85 * norm;
+        var d = document.createElement("div");
+        d.className = "cell" + (hlRow === i ? " inrow" : "");
+        d.style.background = "rgba(210,153,34," + a.toFixed(3) + ")";
+        d.style.color = a > 0.5 ? "#0a0f16" : "#c9d1d9";
+        d.textContent = (mode === "weight") ? v.toFixed(2) : String(v);
+        el.appendChild(d);
+      });
+    });
+  }
+
+  buildStaticMatrix(document.getElementById("scores-h1"), TOKENS, TOKENS, RAW_H1, "score", 1);
+  buildStaticMatrix(document.getElementById("weights-h1"), TOKENS, TOKENS, W_H1, "weight", 1);
+  buildStaticMatrix(document.getElementById("head1-w"), TOKENS, TOKENS, W_H1, "weight", 1);
+  buildStaticMatrix(document.getElementById("head2-w"), TOKENS, TOKENS, W_H2, "weight", 1);
+
+  /* ---------- deterministic pseudo-random Q/K for the playground ---------- */
+  function fnv(str){
+    var h = 2166136261 >>> 0;
+    for(var i = 0; i < str.length; i++){
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function mulberry32(a){
+    return function(){
+      a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function makeVec(token, tag, dim){
+    var r = mulberry32(fnv(token.toLowerCase() + "|" + tag));
+    var v = [];
+    for(var i = 0; i < dim; i++){ v.push(r() * 2 - 1); }
+    return v;
+  }
+  function dot(a, b){
+    var s = 0;
+    for(var i = 0; i < a.length; i++){ s += a[i] * b[i]; }
+    return s;
+  }
+  function softmax(arr){
+    var m = Math.max.apply(null, arr);
+    var ex = arr.map(function(x){ return Math.exp(x - m); });
+    var s = ex.reduce(function(p, c){ return p + c; }, 0);
+    return ex.map(function(x){ return x / s; });
+  }
+  function computeWeights(tokens){
+    var dim = 4;
+    var Q = tokens.map(function(t){ return makeVec(t, "q", dim); });
+    var K = tokens.map(function(t){ return makeVec(t, "k", dim); });
+    var scale = Math.sqrt(dim);
+    var rows = [];
+    for(var i = 0; i < tokens.length; i++){
+      var raw = K.map(function(k){ return dot(Q[i], k) / scale; });
+      rows.push(softmax(raw));
+    }
+    return rows;
+  }
+
+  /* ---------- playground rendering ---------- */
+  var pgSel = null;
+  var pgInput = document.getElementById("pgInput");
+  var hm = document.getElementById("heatmap");
+  var pgRead = document.getElementById("pgReadout");
+  var pgNote = document.getElementById("pgNote");
+
+  function renderPG(){
+    if(!pgInput || !hm) return;
+    var toks = pgInput.value.trim().split(/\s+/).filter(Boolean);
+    var note = "";
+    if(toks.length === 0){ toks = ["The"]; }
+    if(toks.length > 12){ toks = toks.slice(0, 12); note = "Showing the first 12 tokens."; }
+    if(pgSel !== null && pgSel >= toks.length){ pgSel = null; }
+
+    var W = computeWeights(toks);
+    var n = toks.length;
+    hm.style.gridTemplateColumns = "minmax(54px,auto) repeat(" + n + ", minmax(36px,1fr)) minmax(44px,auto)";
+    hm.innerHTML = "";
+    hm.appendChild(mkCell("", "hcell corner"));
+    toks.forEach(function(t){ hm.appendChild(mkCell(t, "hcell lbl hkey")); });
+    hm.appendChild(mkCell("\u03A3", "hcell hsum"));
+
+    toks.forEach(function(t, i){
+      var b = document.createElement("button");
+      b.className = "hq" + (pgSel === i ? " sel" : "");
+      b.textContent = t;
+      b.setAttribute("type", "button");
+      b.setAttribute("aria-label", "Highlight attention for " + t);
+      b.addEventListener("click", (function(idx){
+        return function(){ pgSel = (pgSel === idx ? null : idx); renderPG(); };
+      })(i));
+      hm.appendChild(b);
+
+      var rmax = Math.max.apply(null, W[i]);
+      W[i].forEach(function(v){
+        var a = 0.10 + 0.85 * (rmax ? v / rmax : 0);
+        var d = document.createElement("div");
+        d.className = "hcell"
+          + ((pgSel !== null && pgSel !== i) ? " dim-row" : "")
+          + (pgSel === i ? " sel-cell" : "");
+        d.style.background = "rgba(210,153,34," + a.toFixed(3) + ")";
+        d.style.color = a > 0.5 ? "#0a0f16" : "#c9d1d9";
+        d.textContent = v.toFixed(2);
+        hm.appendChild(d);
+      });
+
+      var rowsum = W[i].reduce(function(p, c){ return p + c; }, 0);
+      hm.appendChild(mkCell(rowsum.toFixed(2),
+        "hcell hsum" + ((pgSel !== null && pgSel !== i) ? " dim-row" : "")));
+    });
+
+    if(pgSel !== null){
+      var w = W[pgSel];
+      var mi = 0;
+      for(var j = 0; j < w.length; j++){ if(w[j] > w[mi]) mi = j; }
+      pgRead.innerHTML = "Query <b class=\"q\">&ldquo;" + toks[pgSel]
+        + "&rdquo;</b> spreads 100% of its attention across the keys. It attends most to <b class=\"o\">&ldquo;"
+        + toks[mi] + "&rdquo;</b> (weight " + w[mi].toFixed(2)
+        + "). Every weight is positive and the row sums to <b>1.00</b> &mdash; the softmax guarantee.";
+    } else {
+      pgRead.textContent = "Click a blue query token on the left to highlight how it splits its attention. "
+        + "Notice every row already sums to 1.00.";
+    }
+    pgNote.textContent = note;
+  }
+  if(pgInput){
+    pgInput.addEventListener("input", renderPG);
+    renderPG();
+  }
+
+  /* ---------- accessible tooltips for dimensions ---------- */
+  var DIMINFO = {
+    "6":  "Sequence length: the 6 tokens in \u201CThe cat sat on the mat\u201D.",
+    "8":  "d_model = 8: the length of each token\u2019s embedding vector.",
+    "4":  "d_k = d_v = 4: the per-head size (d_model \u00F7 num_heads = 8 \u00F7 2).",
+    "2":  "num_heads = 2: attention heads running in parallel.",
+    "32": "d_ff = 32: the feed-forward hidden width (here 4 \u00D7 d_model)."
+  };
+  document.querySelectorAll(".dim[data-dim]").forEach(function(el){
+    el.tabIndex = 0;
+    var t = DIMINFO[el.getAttribute("data-dim")];
+    if(t) el.setAttribute("data-tip", t);
+  });
+
+  var tt = document.createElement("div");
+  tt.className = "tt";
+  tt.setAttribute("role", "tooltip");
+  document.body.appendChild(tt);
+
+  function showTip(el){
+    var t = el.getAttribute("data-tip");
+    if(!t) return;
+    tt.textContent = t;
+    tt.style.display = "block";
+    var r = el.getBoundingClientRect();
+    var tr = tt.getBoundingClientRect();
+    var top = r.top - tr.height - 10;
+    if(top < 8){ top = r.bottom + 10; }
+    var left = r.left + r.width / 2 - tr.width / 2;
+    left = Math.max(8, Math.min(left, window.innerWidth - tr.width - 8));
+    tt.style.top = (top + window.pageYOffset) + "px";
+    tt.style.left = (left + window.pageXOffset) + "px";
+  }
+  function hideTip(){ tt.style.display = "none"; }
+
+  function closestTip(e){
+    var el = e.target;
+    if(el && el.closest){ return el.closest("[data-tip]"); }
+    return null;
+  }
+  document.addEventListener("mouseover", function(e){ var el = closestTip(e); if(el) showTip(el); });
+  document.addEventListener("mouseout",  function(e){ var el = closestTip(e); if(el) hideTip(); });
+  document.addEventListener("focusin",   function(e){ var el = closestTip(e); if(el) showTip(el); });
+  document.addEventListener("focusout",  function(e){ var el = closestTip(e); if(el) hideTip(); });
+  document.addEventListener("keydown",   function(e){ if(e.key === "Escape") hideTip(); });
+  window.addEventListener("scroll", hideTip, true);
+
+  /* ---------- show / hide math toggles ---------- */
+  document.querySelectorAll(".math-toggle").forEach(function(btn){
+    btn.setAttribute("type", "button");
+    btn.addEventListener("click", function(){
+      var c = document.getElementById(btn.getAttribute("data-target"));
+      if(!c) return;
+      var open = c.classList.toggle("show");
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      var lab = btn.querySelector(".mt-label");
+      if(lab) lab.textContent = open ? "Hide math" : "Show math";
+    });
+  });
+
+  /* ---------- sidebar active-link highlighting via IntersectionObserver ---------- */
+  var links = Array.prototype.slice.call(document.querySelectorAll(".nav a"));
+  var map = {};
+  links.forEach(function(a){ map[a.getAttribute("href").slice(1)] = a; });
+  if("IntersectionObserver" in window){
+    var obs = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if(e.isIntersecting){
+          links.forEach(function(l){ l.classList.remove("active"); });
+          var a = map[e.target.id];
+          if(a) a.classList.add("active");
+        }
+      });
+    }, { rootMargin: "-45% 0px -50% 0px", threshold: 0 });
+    document.querySelectorAll("section[id]").forEach(function(s){ obs.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>
